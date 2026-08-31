@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/Table';
 import {
   IconCode,
   IconDownload,
@@ -14,7 +16,15 @@ import {
 } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { useAuthStore, useNotificationStore } from '@/stores';
-import { tracesApi, type TraceEvent, type TraceSession, type TraceSessionDetail } from '@/services/api';
+import {
+  tracesApi,
+  type TraceBreakdown,
+  type TraceEvent,
+  type TraceOverview,
+  type TraceSession,
+  type TraceSessionDetail,
+  type TraceTurn,
+} from '@/services/api';
 import { downloadBlob } from '@/utils/download';
 import { getErrorMessage } from '@/utils/helpers';
 import styles from './TracePage.module.scss';
@@ -60,6 +70,31 @@ const eventTone = (kind: string) => {
   return styles.neutral;
 };
 
+const rangeHours: Record<string, number | null> = {
+  '24h': 24,
+  '7d': 24 * 7,
+  '30d': 24 * 30,
+  all: null,
+};
+
+const formatNumber = (value: number) => (Number.isFinite(value) ? value.toLocaleString() : '0');
+
+const formatMilliseconds = (value: number) => (value > 0 ? `${Math.round(value)} ms` : '-');
+
+function BreakdownTable({ items, empty }: { items: TraceBreakdown[]; empty: string }) {
+  if (items.length === 0) return <div className={styles.breakdownEmpty}>{empty}</div>;
+  return (
+    <div className={styles.breakdownList}>
+      {items.slice(0, 8).map((item) => (
+        <div className={styles.breakdownRow} key={item.name}>
+          <span className={styles.breakdownName} title={item.name}>{item.name}</span>
+          <span className={styles.breakdownValue}>{formatNumber(item.turns)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function TracePage() {
   const { t } = useTranslation();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
@@ -71,36 +106,57 @@ export function TracePage() {
   const [modelQuery, setModelQuery] = useState('');
   const [keyQuery, setKeyQuery] = useState('');
   const [sourceQuery, setSourceQuery] = useState('');
+  const [range, setRange] = useState('24h');
+  const [overview, setOverview] = useState<TraceOverview | null>(null);
+  const [requests, setRequests] = useState<TraceTurn[]>([]);
   const [loading, setLoading] = useState(true);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
   const [enabled, setEnabled] = useState(true);
 
-  const loadSessions = useCallback(async () => {
+  const rangeParams = useMemo(() => {
+    const hours = rangeHours[range] ?? null;
+    if (!hours) return {};
+    const now = new Date();
+    return { from: new Date(now.getTime() - hours * 60 * 60 * 1000).toISOString(), to: now.toISOString() };
+  }, [range]);
+
+  const loadAll = useCallback(async () => {
     if (connectionStatus !== 'connected') {
       setLoading(false);
+      setAnalyticsLoading(false);
       return;
     }
     setLoading(true);
+    setAnalyticsLoading(true);
     setError('');
     try {
-      const data = await tracesApi.list({ q: query.trim(), limit: 200 });
+      const [sessionResponse, overviewResponse, requestResponse] = await Promise.all([
+        tracesApi.list({ q: query.trim(), limit: 200, ...rangeParams }),
+        tracesApi.overview(rangeParams),
+        tracesApi.requests({ ...rangeParams, limit: 100 }),
+      ]);
+      const data = sessionResponse;
       setSessions(data.sessions ?? []);
       setEnabled(data.enabled !== false);
       if (selected && !data.sessions.some((item) => item.session_id === selected.session_id)) {
         setSelected(null);
       }
+      setOverview(overviewResponse);
+      setRequests(requestResponse.requests ?? []);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
+      setAnalyticsLoading(false);
     }
-  }, [connectionStatus, query, selected]);
+  }, [connectionStatus, query, rangeParams, selected]);
 
-  useHeaderRefresh(loadSessions);
+  useHeaderRefresh(loadAll);
   useEffect(() => {
-    void loadSessions();
-  }, [loadSessions]);
+    void loadAll();
+  }, [loadAll]);
 
   const openSession = useCallback(async (sessionID: string) => {
     setDetailLoading(true);
@@ -165,14 +221,14 @@ export function TracePage() {
         try {
           await tracesApi.remove(selected.session_id);
           setSelected(null);
-          await loadSessions();
+          await loadAll();
           showNotification(t('trace.deleted'), 'success');
         } catch (err) {
           showNotification(getErrorMessage(err), 'error');
         }
       },
     });
-  }, [loadSessions, selected, showConfirmation, showNotification, t]);
+  }, [loadAll, selected, showConfirmation, showNotification, t]);
 
   const clearFilters = () => {
     setEventQuery('');
@@ -189,13 +245,85 @@ export function TracePage() {
           <h1>{t('trace.title')}</h1>
           <p className={styles.subtitle}>{t('trace.subtitle')}</p>
         </div>
-        <Button variant="secondary" onClick={() => void loadSessions()} disabled={loading}>
+        <Button variant="secondary" onClick={() => void loadAll()} disabled={loading || analyticsLoading}>
           <IconRefreshCw size={16} /> {t('common.refresh')}
         </Button>
       </div>
 
       {!enabled ? <div className={styles.notice}>{t('trace.disabled')}</div> : null}
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
+
+      <section className={styles.analytics} aria-busy={analyticsLoading}>
+        <div className={styles.analyticsToolbar}>
+          <div>
+            <p className={styles.eyebrow}>{t('trace.overview_eyebrow')}</p>
+            <h2 className={styles.sectionTitle}>{t('trace.overview')}</h2>
+          </div>
+          <Select
+            value={range}
+            options={[
+              { value: '24h', label: t('trace.range_24h') },
+              { value: '7d', label: t('trace.range_7d') },
+              { value: '30d', label: t('trace.range_30d') },
+              { value: 'all', label: t('trace.range_all') },
+            ]}
+            onChange={setRange}
+            ariaLabel={t('trace.time_range')}
+            size="sm"
+          />
+        </div>
+        <div className={styles.metricGrid}>
+          {[
+            [t('trace.sessions'), overview?.sessions ?? 0],
+            [t('trace.requests'), overview?.turns ?? 0],
+            [t('trace.events'), overview?.events ?? 0],
+            [t('trace.total_tokens'), overview?.total_tokens ?? 0],
+            [t('trace.failed'), overview?.failed ?? 0],
+            [t('trace.incomplete'), overview?.incomplete ?? 0],
+          ].map(([label, value]) => (
+            <Card className={styles.metricCard} key={String(label)}>
+              <span>{label}</span>
+              <strong>{formatNumber(Number(value))}</strong>
+            </Card>
+          ))}
+        </div>
+        <div className={styles.analyticsGrid}>
+          <Card title={t('trace.models')}>
+            <BreakdownTable items={overview?.models ?? []} empty={t('trace.no_breakdown')} />
+          </Card>
+          <Card title={t('trace.api_keys')}>
+            <BreakdownTable items={overview?.api_keys ?? []} empty={t('trace.no_breakdown')} />
+          </Card>
+          <Card title={t('trace.performance')}>
+            <div className={styles.performanceList}>
+              <span><b>{formatNumber(overview?.input_tokens ?? 0)}</b>{t('trace.input_tokens')}</span>
+              <span><b>{formatNumber(overview?.output_tokens ?? 0)}</b>{t('trace.output_tokens')}</span>
+              <span><b>{formatNumber(overview?.reasoning_tokens ?? 0)}</b>{t('trace.reasoning_tokens')}</span>
+              <span><b>{formatNumber(overview?.cached_tokens ?? 0)}</b>{t('trace.cached_tokens')}</span>
+              <span><b>{formatMilliseconds(overview?.avg_latency_ms ?? 0)}</b>{t('trace.avg_latency')}</span>
+              <span><b>{formatMilliseconds(overview?.avg_ttft_ms ?? 0)}</b>{t('trace.avg_ttft')}</span>
+            </div>
+          </Card>
+        </div>
+        <Card title={t('trace.requests')} extra={<span className={styles.eventCount}>{requests.length}</span>}>
+          {requests.length === 0 ? <div className={styles.breakdownEmpty}>{t('trace.no_requests')}</div> : (
+            <Table className={styles.requestsTable}>
+              <TableHeader><TableRow><TableHead>{t('trace.time')}</TableHead><TableHead>{t('trace.model')}</TableHead><TableHead>{t('trace.provider')}</TableHead><TableHead>{t('trace.status')}</TableHead><TableHead alignRight>{t('trace.tokens')}</TableHead></TableRow></TableHeader>
+              <TableBody>
+                {requests.slice(0, 20).map((request) => (
+                  <TableRow key={request.turn_id} onClick={() => void openSession(request.session_id)}>
+                    <TableCell>{formatDate(request.last_at)}</TableCell>
+                    <TableCell><span className={styles.ellipsis} title={request.model}>{request.model || '-'}</span></TableCell>
+                    <TableCell>{request.provider || '-'}</TableCell>
+                    <TableCell><span className={request.failed ? styles.incomplete : styles.complete}>{request.status || (request.incomplete ? t('trace.incomplete') : t('trace.complete'))}</span></TableCell>
+                    <TableCell alignRight>{formatNumber(request.total_tokens)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Card>
+      </section>
 
       <div className={styles.workspace}>
         <Card className={styles.sessionCard} title={t('trace.sessions')}>
