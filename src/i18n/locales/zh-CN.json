@@ -106,6 +106,7 @@
     "plugin_store": "插件商店",
     "config_management": "配置面板",
     "logs": "日志查看",
+    "traces": "会话 Trace",
     "system_info": "中心信息"
   },
   "nav_groups": {
@@ -125,6 +126,7 @@
     "plugins": "插件启停与配置",
     "plugin_store": "发现并安装插件",
     "logs": "请求追踪与排查",
+    "traces": "完整请求会话记录",
     "config_management": "网关基础配置",
     "system_info": "运行与诊断信息"
   },
@@ -1724,5 +1726,38 @@
     "modelCatalog": {
       "notLoaded": "未加载"
     }
+  },
+  "trace": {
+    "eyebrow": "请求观测",
+    "title": "会话 Trace",
+    "subtitle": "请求、响应、上游调用、用量、推理和工具事件统一显示在一条时间线上。",
+    "sessions": "会话列表",
+    "search_sessions": "搜索 Session ID",
+    "empty": "还没有 Trace",
+    "empty_description": "新的模型请求会自动出现在这里。",
+    "select_session": "选择一个会话",
+    "select_session_description": "选择会话后查看完整事件时间线。",
+    "session": "会话",
+    "timeline": "事件时间线",
+    "filter_events": "事件或内容",
+    "filter_model": "模型",
+    "filter_key": "API Key",
+    "filter_source": "来源",
+    "clear_filters": "清除筛选",
+    "view_json": "查看 JSON",
+    "export": "导出 NDJSON",
+    "complete": "已完成",
+    "incomplete": "不完整",
+    "turns": "轮",
+    "events": "事件",
+    "input_tokens": "输入",
+    "output_tokens": "输出",
+    "reasoning_tokens": "推理",
+    "cached_tokens": "缓存",
+    "total_tokens": "总计",
+    "disabled": "服务器配置中未启用 Trace 记录。",
+    "delete_title": "删除会话 Trace",
+    "delete_message": "确定删除这个会话及其所有事件吗？此操作不可撤销。",
+    "deleted": "会话 Trace 已删除"
   }
 }

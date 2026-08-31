@@ -28,6 +28,7 @@ import {
   IconSidebarQuota,
   IconSidebarStore,
   IconSidebarSystem,
+  IconScrollText,
   IconChevronDown,
 } from '@/components/ui/icons';
 import { INLINE_LOGO_JPEG } from '@/assets/logoInline';
@@ -63,6 +64,7 @@ const sidebarIcons: Record<string, ReactNode> = {
   config: <IconSidebarConfig size={18} />,
   logs: <IconSidebarLogs size={18} />,
   system: <IconSidebarSystem size={18} />,
+  traces: <IconScrollText size={18} />,
 };
 
 interface SidebarNavLinkItem {
@@ -649,6 +651,12 @@ export function MainLayout() {
           labelKey: 'nav.logs',
           metaKey: 'nav_meta.logs',
           icon: sidebarIcons.logs,
+        },
+        {
+          path: '/traces',
+          labelKey: 'nav.traces',
+          metaKey: 'nav_meta.traces',
+          icon: sidebarIcons.traces,
         },
       ],
     },

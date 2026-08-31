@@ -106,6 +106,7 @@
     "plugin_store": "Plugin Store",
     "config_management": "Config Panel",
     "logs": "Logs Viewer",
+    "traces": "Session Traces",
     "system_info": "Management Center Info"
   },
   "nav_groups": {
@@ -125,6 +126,7 @@
     "plugins": "Plugin toggles & config",
     "plugin_store": "Discover & install plugins",
     "logs": "Request tracing",
+    "traces": "Complete request sessions",
     "config_management": "Gateway configuration",
     "system_info": "Runtime & diagnostics"
   },
@@ -1724,5 +1726,38 @@
     "modelCatalog": {
       "notLoaded": "Not loaded"
     }
+  },
+  "trace": {
+    "eyebrow": "Request observability",
+    "title": "Session traces",
+    "subtitle": "Every request, response, provider call, usage record, reasoning block, and tool event in one timeline.",
+    "sessions": "Sessions",
+    "search_sessions": "Search session ID",
+    "empty": "No traces yet",
+    "empty_description": "New model requests will appear here automatically.",
+    "select_session": "Select a session",
+    "select_session_description": "Choose a session to inspect its complete event timeline.",
+    "session": "Session",
+    "timeline": "Event timeline",
+    "filter_events": "Event or content",
+    "filter_model": "Model",
+    "filter_key": "API key",
+    "filter_source": "Source",
+    "clear_filters": "Clear filters",
+    "view_json": "View JSON",
+    "export": "Export NDJSON",
+    "complete": "Complete",
+    "incomplete": "Incomplete",
+    "turns": "turns",
+    "events": "events",
+    "input_tokens": "input",
+    "output_tokens": "output",
+    "reasoning_tokens": "reasoning",
+    "cached_tokens": "cached",
+    "total_tokens": "total",
+    "disabled": "Trace recording is disabled in the server configuration.",
+    "delete_title": "Delete session trace",
+    "delete_message": "Delete this session and its stored events? This cannot be undone.",
+    "deleted": "Session trace deleted"
   }
 }
