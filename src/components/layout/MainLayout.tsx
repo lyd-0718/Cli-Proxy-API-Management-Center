@@ -30,6 +30,7 @@ import {
   IconSidebarSystem,
   IconScrollText,
   IconChevronDown,
+  IconKey,
 } from '@/components/ui/icons';
 import { INLINE_LOGO_JPEG } from '@/assets/logoInline';
 import {
@@ -65,6 +66,7 @@ const sidebarIcons: Record<string, ReactNode> = {
   logs: <IconSidebarLogs size={18} />,
   system: <IconSidebarSystem size={18} />,
   traces: <IconScrollText size={18} />,
+  apiKeys: <IconKey size={18} />,
 };
 
 interface SidebarNavLinkItem {
@@ -632,6 +634,12 @@ export function MainLayout() {
           labelKey: 'nav.oauth',
           metaKey: 'nav_meta.oauth',
           icon: sidebarIcons.oauth,
+        },
+        {
+          path: '/api-keys',
+          labelKey: 'nav.api_keys',
+          metaKey: 'nav_meta.api_keys',
+          icon: sidebarIcons.apiKeys,
         },
         ...(isApiKeyFunConfigured ? [quickStartNavItem] : []),
       ],
