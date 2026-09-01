@@ -8,12 +8,15 @@ export function percent(part: number, total: number): number {
   return Math.max(0, Math.min(100, (part / total) * 100));
 }
 
+export function cacheShare(cachedTokens: number, inputTokens: number): number {
+  return percent(cachedTokens, inputTokens + cachedTokens);
+}
+
 export function traceHealth(overview: TraceOverview | null) {
   const turns = overview?.turns ?? 0;
-  const inputTokens = overview?.input_tokens ?? 0;
   return {
     errorRate: percent(overview?.failed ?? 0, turns),
-    cachedShare: percent(overview?.cached_tokens ?? 0, inputTokens),
+    cachedShare: cacheShare(overview?.cached_tokens ?? 0, overview?.input_tokens ?? 0),
   };
 }
 

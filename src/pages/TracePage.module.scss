@@ -488,7 +488,7 @@
 }
 
 .requestsTable {
-  min-width: 1100px;
+  min-width: 1240px;
 }
 
 .requestsTable th:nth-child(1) {
@@ -501,13 +501,15 @@
   width: 100px;
 }
 .requestsTable th:nth-child(4) {
-  width: 80px;
+  width: 96px;
 }
 .requestsTable th:nth-child(5),
 .requestsTable th:nth-child(6) {
   width: 68px;
 }
-.requestsTable th:nth-child(7),
+.requestsTable th:nth-child(7) {
+  width: 128px;
+}
 .requestsTable th:nth-child(8) {
   width: 100px;
 }
@@ -515,9 +517,12 @@
   width: 130px;
 }
 .requestsTable th:nth-child(10) {
-  width: 110px;
+  width: 88px;
 }
 .requestsTable th:nth-child(11) {
+  width: 110px;
+}
+.requestsTable th:nth-child(12) {
   width: 40px;
 }
 
@@ -589,6 +594,12 @@
   font-size: 9px;
 }
 
+.cacheShare {
+  display: block !important;
+  margin-left: 0 !important;
+  color: var(--text-secondary) !important;
+}
+
 .sessionLink {
   display: block;
   width: 100%;
@@ -658,10 +669,15 @@
 }
 
 .requestsTable td .historyOnly {
+  display: block;
+  max-width: 100%;
   margin-top: 4px;
+  overflow: hidden;
   color: var(--amber-text);
   font-size: 9px;
   font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .status i {

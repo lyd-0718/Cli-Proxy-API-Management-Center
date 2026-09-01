@@ -53,6 +53,9 @@ export interface TraceTurn {
   failed: boolean;
   incomplete: boolean;
   trace_available?: boolean;
+  reasoning_effort?: string;
+  failure?: string;
+  cached_share?: number;
 }
 
 export interface TraceBreakdown {

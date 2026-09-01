@@ -6,7 +6,7 @@ import { TracePanelHeading } from '@/features/traces/components/TracePanelHeadin
 import { TracePagination } from '@/features/traces/components/TracePagination';
 import { TraceRequestFilters } from '@/features/traces/components/TraceRequestFilters';
 import { TraceTrendChart } from '@/features/traces/components/TraceTrendChart';
-import { hasRequestTrace, percent, traceHealth } from '@/features/traces/traceViewModel';
+import { cacheShare, hasRequestTrace, percent, traceHealth } from '@/features/traces/traceViewModel';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
@@ -732,6 +732,7 @@ export function TracePage({ view }: TracePageProps = {}) {
                     <TableHead alignRight>{t('trace.input_cached')}</TableHead>
                     <TableHead alignRight>{t('trace.output_total')}</TableHead>
                     <TableHead>{t('trace.model')}</TableHead>
+                    <TableHead>{t('trace.reasoning_effort')}</TableHead>
                     <TableHead>{t('trace.api_key')}</TableHead>
                     <TableHead aria-label={t('trace.open_detail')} />
                   </TableRow>
@@ -774,7 +775,11 @@ export function TracePage({ view }: TracePageProps = {}) {
                           <i aria-hidden="true" />
                           {statusLabel(request.failed, request.incomplete)}
                         </span>
-                        {!hasRequestTrace(request) ? (
+                        {request.failed && request.failure ? (
+                          <small className={styles.historyOnly} title={request.failure}>
+                            {request.failure}
+                          </small>
+                        ) : !hasRequestTrace(request) ? (
                           <small className={styles.historyOnly}>
                             {t('trace.basic_stats_only')}
                           </small>
@@ -789,6 +794,12 @@ export function TracePage({ view }: TracePageProps = {}) {
                       <TableCell alignRight className={`${styles.numberCell} ${styles.metricPair}`}>
                         <span>{formatNumber(request.input_tokens)}</span>
                         <small>/ {formatNumber(request.cached_tokens)}</small>
+                        <small className={styles.cacheShare}>
+                          {formatPercent(
+                            request.cached_share ??
+                              cacheShare(request.cached_tokens, request.input_tokens)
+                          )}
+                        </small>
                       </TableCell>
                       <TableCell alignRight className={`${styles.numberCell} ${styles.metricPair}`}>
                         <span>{formatNumber(request.output_tokens)}</span>
@@ -797,6 +808,11 @@ export function TracePage({ view }: TracePageProps = {}) {
                       <TableCell>
                         <span className={styles.primaryCell} title={request.model || undefined}>
                           {request.model || '-'}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <span className={styles.primaryCell}>
+                          {request.reasoning_effort || '-'}
                         </span>
                       </TableCell>
                       <TableCell>
@@ -1014,6 +1030,10 @@ export function TracePage({ view }: TracePageProps = {}) {
                   <strong title={selectedRequest.model}>{selectedRequest.model || '-'}</strong>
                 </div>
                 <div>
+                  <span>{t('trace.reasoning_effort')}</span>
+                  <strong>{selectedRequest.reasoning_effort || '-'}</strong>
+                </div>
+                <div>
                   <span>{t('trace.api_key')}</span>
                   <strong title={selectedRequest.api_key}>{selectedRequest.api_key || '-'}</strong>
                 </div>
@@ -1031,6 +1051,14 @@ export function TracePage({ view }: TracePageProps = {}) {
                     {statusLabel(selectedRequest.failed, selectedRequest.incomplete)}
                   </strong>
                 </div>
+                {selectedRequest.failure ? (
+                  <div>
+                    <span>{t('trace.failure_reason')}</span>
+                    <strong className={styles.failedText} title={selectedRequest.failure}>
+                      {selectedRequest.failure}
+                    </strong>
+                  </div>
+                ) : null}
                 <div>
                   <span>{t('trace.latency')}</span>
                   <strong>{formatMilliseconds(selectedRequest.latency_ms)}</strong>
@@ -1082,10 +1110,21 @@ export function TracePage({ view }: TracePageProps = {}) {
                 [t('trace.reasoning_tokens'), usage.reasoning],
                 [t('trace.cached_tokens'), usage.cached],
                 [t('trace.total_tokens'), usage.total],
+                [
+                  t('trace.cache_share'),
+                  formatPercent(
+                    detailMode === 'request' && selectedRequest
+                      ? (selectedRequest.cached_share ??
+                          cacheShare(selectedRequest.cached_tokens, selectedRequest.input_tokens))
+                      : cacheShare(usage.cached, usage.input)
+                  ),
+                ],
               ].map(([label, value]) => (
                 <div key={String(label)}>
                   <span>{label}</span>
-                  <strong>{formatNumber(Number(value))}</strong>
+                  <strong>
+                    {typeof value === 'string' ? value : formatNumber(Number(value))}
+                  </strong>
                 </div>
               ))}
             </section>
