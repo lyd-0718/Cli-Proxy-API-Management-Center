@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TracePagination } from '@/features/traces/components/TracePagination';
+import { TraceRequestFilters } from '@/features/traces/components/TraceRequestFilters';
 import { TraceTrendChart } from '@/features/traces/components/TraceTrendChart';
-import { buildSessionRows, percent, traceHealth } from '@/features/traces/traceViewModel';
+import { hasRequestTrace, percent, traceHealth } from '@/features/traces/traceViewModel';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
@@ -42,7 +44,7 @@ import styles from './TracePage.module.scss';
 
 type TraceView = 'monitor' | 'requests' | 'sessions';
 type DetailMode = 'request' | 'session';
-type BreakdownView = 'models' | 'api_keys' | 'sources';
+type BreakdownView = 'models' | 'providers' | 'api_keys' | 'sources';
 
 const rangeHours: Record<string, number | null> = {
   '24h': 24,
@@ -93,6 +95,14 @@ const formatMilliseconds = (value: number) => {
 };
 
 const formatPercent = (value: number) => `${value.toFixed(value >= 10 ? 1 : 2)}%`;
+
+const formatDuration = (first: string, last: string) => {
+  const milliseconds = new Date(last).getTime() - new Date(first).getTime();
+  if (!Number.isFinite(milliseconds) || milliseconds <= 0) return '-';
+  if (milliseconds < 60_000) return `${Math.max(1, Math.round(milliseconds / 1000))} s`;
+  if (milliseconds < 3_600_000) return `${Math.round(milliseconds / 60_000)} min`;
+  return `${(milliseconds / 3_600_000).toFixed(milliseconds >= 36_000_000 ? 1 : 2)} h`;
+};
 
 const eventTone = (kind: string) => {
   if (kind.includes('error') || kind === 'turn.failed') return styles.error;
@@ -185,8 +195,20 @@ export function TracePage() {
   const [selectedRequest, setSelectedRequest] = useState<TraceTurn | null>(null);
   const [detailMode, setDetailMode] = useState<DetailMode>('session');
   const [requestQuery, setRequestQuery] = useState('');
+  const [requestSearch, setRequestSearch] = useState('');
   const [sessionQuery, setSessionQuery] = useState('');
+  const [sessionSearch, setSessionSearch] = useState('');
   const [eventQuery, setEventQuery] = useState('');
+  const [requestModel, setRequestModel] = useState('');
+  const [requestProvider, setRequestProvider] = useState('');
+  const [requestSource, setRequestSource] = useState('');
+  const [requestOutcome, setRequestOutcome] = useState('');
+  const [requestPage, setRequestPage] = useState(1);
+  const [requestPageSize, setRequestPageSize] = useState(20);
+  const [requestTotal, setRequestTotal] = useState(0);
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionPageSize, setSessionPageSize] = useState(20);
+  const [sessionTotal, setSessionTotal] = useState(0);
   const [range, setRange] = useState('24h');
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -203,6 +225,22 @@ export function TracePage() {
     };
   }, [range]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setRequestPage(1);
+      setRequestSearch(requestQuery.trim());
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [requestQuery]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSessionPage(1);
+      setSessionSearch(sessionQuery.trim());
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [sessionQuery]);
+
   const loadAll = useCallback(async () => {
     if (connectionStatus !== 'connected') {
       setLoading(false);
@@ -212,60 +250,55 @@ export function TracePage() {
     setError('');
     try {
       const [sessionResponse, overviewResponse, requestResponse] = await Promise.all([
-        tracesApi.list({ limit: 500, ...rangeParams }),
+        tracesApi.list({
+          limit: sessionPageSize,
+          offset: (sessionPage - 1) * sessionPageSize,
+          q: sessionSearch || undefined,
+          ...rangeParams,
+        }),
         tracesApi.overview(rangeParams),
-        tracesApi.requests({ ...rangeParams, limit: 500 }),
+        tracesApi.requests({
+          ...rangeParams,
+          limit: requestPageSize,
+          offset: (requestPage - 1) * requestPageSize,
+          q: requestSearch || undefined,
+          model: requestModel || undefined,
+          provider: requestProvider || undefined,
+          source: requestSource || undefined,
+          outcome: (requestOutcome || undefined) as
+            'complete' | 'failed' | 'incomplete' | undefined,
+        }),
       ]);
       setSessions(sessionResponse.sessions ?? []);
+      setSessionTotal(sessionResponse.total ?? 0);
       setEnabled(sessionResponse.enabled !== false);
       setOverview(overviewResponse);
       setRequests(requestResponse.requests ?? []);
+      setRequestTotal(requestResponse.total ?? 0);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [connectionStatus, rangeParams]);
+  }, [
+    connectionStatus,
+    rangeParams,
+    requestModel,
+    requestOutcome,
+    requestPage,
+    requestPageSize,
+    requestProvider,
+    requestSearch,
+    requestSource,
+    sessionPage,
+    sessionPageSize,
+    sessionSearch,
+  ]);
 
   useHeaderRefresh(loadAll);
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
-
-  const sessionRows = useMemo(() => buildSessionRows(sessions, requests), [requests, sessions]);
-  const filteredRequests = useMemo(() => {
-    const needle = requestQuery.trim().toLowerCase();
-    if (!needle) return requests;
-    return requests.filter((request) =>
-      [
-        request.request_id,
-        request.session_id,
-        request.trace_id,
-        request.model,
-        request.provider,
-        request.api_key,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle)
-    );
-  }, [requestQuery, requests]);
-
-  const filteredSessionRows = useMemo(() => {
-    const needle = sessionQuery.trim().toLowerCase();
-    if (!needle) return sessionRows;
-    return sessionRows.filter((row) =>
-      [row.session_id, row.session_id_source, row.model, row.provider]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle)
-    );
-  }, [sessionQuery, sessionRows]);
-
-  const selectedRow = useMemo(
-    () => sessionRows.find((row) => row.session_id === selectedID) ?? null,
-    [selectedID, sessionRows]
-  );
 
   const openSession = useCallback(
     async (sessionID: string) => {
@@ -294,6 +327,10 @@ export function TracePage() {
       setSelectedID(request.session_id);
       setSelected(null);
       setEventQuery('');
+      if (!hasRequestTrace(request)) {
+        setDetailLoading(false);
+        return;
+      }
       setDetailLoading(true);
       try {
         setSelected(await tracesApi.get(request.session_id));
@@ -313,7 +350,9 @@ export function TracePage() {
     if (detailMode !== 'request' || !selectedRequest) return selected.events;
     const byTurn = selected.events.filter((event) => event.turn_id === selectedRequest.turn_id);
     if (byTurn.length > 0) return byTurn;
-    const byRequest = selected.events.filter((event) => event.request_id === selectedRequest.request_id);
+    const byRequest = selected.events.filter(
+      (event) => event.request_id === selectedRequest.request_id
+    );
     if (byRequest.length > 0) return byRequest;
     // Older trace files may omit request IDs. If the session has one event chain, keep it visible.
     const eventTurnIDs = new Set(selected.events.map((event) => event.turn_id).filter(Boolean));
@@ -355,6 +394,14 @@ export function TracePage() {
 
   const health = useMemo(() => traceHealth(overview), [overview]);
   const rankingItems = overview?.[breakdownView] ?? [];
+  const basicRequestOnly = Boolean(
+    detailMode === 'request' && selectedRequest && !hasRequestTrace(selectedRequest)
+  );
+  const sessionFailed = Boolean(
+    selected?.events.some(
+      (event) => event.event === 'turn.failed' || event.event.toLowerCase().includes('error')
+    )
+  );
 
   const download = useCallback(async () => {
     if (!selected) return;
@@ -411,7 +458,11 @@ export function TracePage() {
               { value: '30d', label: t('trace.range_30d') },
               { value: 'all', label: t('trace.range_all') },
             ]}
-            onChange={setRange}
+            onChange={(value) => {
+              setRange(value);
+              setRequestPage(1);
+              setSessionPage(1);
+            }}
             ariaLabel={t('trace.time_range')}
             size="sm"
           />
@@ -444,7 +495,7 @@ export function TracePage() {
         >
           <IconScrollText size={16} />
           <span>{t('trace.request_logs')}</span>
-          <b>{formatNumber(overview?.turns ?? requests.length)}</b>
+          <b>{formatNumber(requestTotal || overview?.turns || 0)}</b>
         </button>
         <button
           type="button"
@@ -455,7 +506,7 @@ export function TracePage() {
         >
           <IconCode size={16} />
           <span>{t('trace.session_trace')}</span>
-          <b>{formatNumber(overview?.sessions ?? sessions.length)}</b>
+          <b>{formatNumber(sessionTotal || overview?.sessions || 0)}</b>
         </button>
       </div>
 
@@ -515,16 +566,18 @@ export function TracePage() {
                   <p>{t('trace.rankings_hint')}</p>
                 </div>
                 <div className={styles.breakdownTabs} aria-label={t('trace.rankings')}>
-                  {(['models', 'api_keys', 'sources'] as BreakdownView[]).map((view) => (
-                    <button
-                      type="button"
-                      key={view}
-                      className={breakdownView === view ? styles.activeBreakdown : ''}
-                      onClick={() => setBreakdownView(view)}
-                    >
-                      {t(`trace.${view}`)}
-                    </button>
-                  ))}
+                  {(['models', 'providers', 'api_keys', 'sources'] as BreakdownView[]).map(
+                    (view) => (
+                      <button
+                        type="button"
+                        key={view}
+                        className={breakdownView === view ? styles.activeBreakdown : ''}
+                        onClick={() => setBreakdownView(view)}
+                      >
+                        {t(`trace.${view}`)}
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
               <BreakdownRanking items={rankingItems} />
@@ -538,22 +591,50 @@ export function TracePage() {
               <h2>{t('trace.request_logs')}</h2>
               <p>{t('trace.request_logs_detail_hint')}</p>
             </div>
-            <div className={styles.logSearch}>
-              <Input
-                aria-label={t('trace.search_requests')}
-                placeholder={t('trace.search_requests')}
-                value={requestQuery}
-                onChange={(event) => setRequestQuery(event.target.value)}
-                rightElement={<IconSearch size={16} />}
-              />
-              <span>
-                {formatNumber(filteredRequests.length)} / {formatNumber(requests.length)}
-              </span>
-            </div>
+            <span className={styles.resultCount}>
+              {t('trace.request_count', { count: requestTotal })}
+            </span>
           </div>
 
+          <TraceRequestFilters
+            query={requestQuery}
+            model={requestModel}
+            provider={requestProvider}
+            source={requestSource}
+            outcome={requestOutcome}
+            models={(overview?.models ?? []).map((item) => item.name).filter(Boolean)}
+            providers={(overview?.providers ?? []).map((item) => item.name).filter(Boolean)}
+            sources={(overview?.sources ?? []).map((item) => item.name).filter(Boolean)}
+            onQueryChange={setRequestQuery}
+            onModelChange={(value) => {
+              setRequestPage(1);
+              setRequestModel(value);
+            }}
+            onProviderChange={(value) => {
+              setRequestPage(1);
+              setRequestProvider(value);
+            }}
+            onSourceChange={(value) => {
+              setRequestPage(1);
+              setRequestSource(value);
+            }}
+            onOutcomeChange={(value) => {
+              setRequestPage(1);
+              setRequestOutcome(value);
+            }}
+            onClear={() => {
+              setRequestQuery('');
+              setRequestSearch('');
+              setRequestModel('');
+              setRequestProvider('');
+              setRequestSource('');
+              setRequestOutcome('');
+              setRequestPage(1);
+            }}
+          />
+
           {loading ? <div className={styles.loading}>{t('common.loading')}</div> : null}
-          {!loading && filteredRequests.length === 0 ? (
+          {!loading && requests.length === 0 ? (
             <div className={styles.emptyTable}>
               <EmptyState
                 title={t('trace.no_requests')}
@@ -561,91 +642,110 @@ export function TracePage() {
               />
             </div>
           ) : null}
-          {!loading && filteredRequests.length > 0 ? (
-            <Table className={styles.requestsTable}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('trace.request_id')}</TableHead>
-                  <TableHead>{t('trace.time')}</TableHead>
-                  <TableHead>{t('trace.provider')}</TableHead>
-                  <TableHead>{t('trace.status')}</TableHead>
-                  <TableHead alignRight>{t('trace.latency')}</TableHead>
-                  <TableHead alignRight>{t('trace.ttft')}</TableHead>
-                  <TableHead alignRight>{t('trace.input_cached')}</TableHead>
-                  <TableHead alignRight>{t('trace.output_total')}</TableHead>
-                  <TableHead>{t('trace.model')}</TableHead>
-                  <TableHead>{t('trace.api_key')}</TableHead>
-                  <TableHead aria-label={t('trace.open_detail')} />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredRequests.map((request) => (
-                  <TableRow
-                    className={styles.logRow}
-                    key={`${request.turn_id}-${request.request_id}`}
-                    selected={selectedRequest?.request_id === request.request_id}
-                    onClick={() => void openRequest(request)}
-                  >
-                    <TableCell>
-                      <button
-                        type="button"
-                        className={styles.sessionLink}
-                        title={request.request_id}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void openRequest(request);
-                        }}
-                      >
-                        <span className={styles.primaryCell}>{request.request_id}</span>
-                        <small>{request.session_id}</small>
-                      </button>
-                    </TableCell>
-                    <TableCell className={styles.timeCell}>{formatDate(request.started_at)}</TableCell>
-                    <TableCell>
-                      <span className={styles.primaryCell} title={request.provider || undefined}>
-                        {request.provider || '-'}
-                      </span>
-                      <small>{request.session_id_source || '-'}</small>
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`${styles.status} ${request.failed ? styles.statusFailed : request.incomplete ? styles.statusIncomplete : styles.statusComplete}`}
-                      >
-                        <i aria-hidden="true" />
-                        {statusLabel(request.failed, request.incomplete)}
-                      </span>
-                    </TableCell>
-                    <TableCell alignRight className={styles.numberCell}>
-                      {formatMilliseconds(request.latency_ms)}
-                    </TableCell>
-                    <TableCell alignRight className={styles.numberCell}>
-                      {formatMilliseconds(request.ttft_ms)}
-                    </TableCell>
-                    <TableCell alignRight className={`${styles.numberCell} ${styles.metricPair}`}>
-                      <span>{formatNumber(request.input_tokens)}</span>
-                      <small>/ {formatNumber(request.cached_tokens)}</small>
-                    </TableCell>
-                    <TableCell alignRight className={`${styles.numberCell} ${styles.metricPair}`}>
-                      <span>{formatNumber(request.output_tokens)}</span>
-                      <small>/ {formatNumber(request.total_tokens)}</small>
-                    </TableCell>
-                    <TableCell>
-                      <span className={styles.primaryCell} title={request.model || undefined}>
-                        {request.model || '-'}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span className={styles.sourceCell} title={request.api_key || undefined}>
-                        {request.api_key || '-'}
-                      </span>
-                    </TableCell>
-                    <TableCell className={styles.openCell}>
-                      <IconEye size={16} />
-                    </TableCell>
+          {!loading && requests.length > 0 ? (
+            <div className={styles.tableRegion}>
+              <Table className={styles.requestsTable}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('trace.request_id')}</TableHead>
+                    <TableHead>{t('trace.time')}</TableHead>
+                    <TableHead>{t('trace.provider')}</TableHead>
+                    <TableHead>{t('trace.status')}</TableHead>
+                    <TableHead alignRight>{t('trace.latency')}</TableHead>
+                    <TableHead alignRight>{t('trace.ttft')}</TableHead>
+                    <TableHead alignRight>{t('trace.input_cached')}</TableHead>
+                    <TableHead alignRight>{t('trace.output_total')}</TableHead>
+                    <TableHead>{t('trace.model')}</TableHead>
+                    <TableHead>{t('trace.api_key')}</TableHead>
+                    <TableHead aria-label={t('trace.open_detail')} />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {requests.map((request) => (
+                    <TableRow
+                      className={styles.logRow}
+                      key={`${request.turn_id}-${request.request_id}`}
+                      selected={selectedRequest?.request_id === request.request_id}
+                      onClick={() => void openRequest(request)}
+                    >
+                      <TableCell>
+                        <button
+                          type="button"
+                          className={styles.sessionLink}
+                          title={request.request_id}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void openRequest(request);
+                          }}
+                        >
+                          <span className={styles.primaryCell}>{request.request_id}</span>
+                          <small>{request.session_id}</small>
+                        </button>
+                      </TableCell>
+                      <TableCell className={styles.timeCell}>
+                        {formatDate(request.started_at)}
+                      </TableCell>
+                      <TableCell>
+                        <span className={styles.primaryCell} title={request.provider || undefined}>
+                          {request.provider || '-'}
+                        </span>
+                        <small>{request.session_id_source || '-'}</small>
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={`${styles.status} ${request.failed ? styles.statusFailed : request.incomplete ? styles.statusIncomplete : styles.statusComplete}`}
+                        >
+                          <i aria-hidden="true" />
+                          {statusLabel(request.failed, request.incomplete)}
+                        </span>
+                        {!hasRequestTrace(request) ? (
+                          <small className={styles.historyOnly}>
+                            {t('trace.basic_stats_only')}
+                          </small>
+                        ) : null}
+                      </TableCell>
+                      <TableCell alignRight className={styles.numberCell}>
+                        {formatMilliseconds(request.latency_ms)}
+                      </TableCell>
+                      <TableCell alignRight className={styles.numberCell}>
+                        {formatMilliseconds(request.ttft_ms)}
+                      </TableCell>
+                      <TableCell alignRight className={`${styles.numberCell} ${styles.metricPair}`}>
+                        <span>{formatNumber(request.input_tokens)}</span>
+                        <small>/ {formatNumber(request.cached_tokens)}</small>
+                      </TableCell>
+                      <TableCell alignRight className={`${styles.numberCell} ${styles.metricPair}`}>
+                        <span>{formatNumber(request.output_tokens)}</span>
+                        <small>/ {formatNumber(request.total_tokens)}</small>
+                      </TableCell>
+                      <TableCell>
+                        <span className={styles.primaryCell} title={request.model || undefined}>
+                          {request.model || '-'}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <span className={styles.sourceCell} title={request.api_key || undefined}>
+                          {request.api_key || '-'}
+                        </span>
+                      </TableCell>
+                      <TableCell className={styles.openCell}>
+                        <IconEye size={16} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TracePagination
+                page={requestPage}
+                pageSize={requestPageSize}
+                total={requestTotal}
+                onPageChange={setRequestPage}
+                onPageSizeChange={(value) => {
+                  setRequestPage(1);
+                  setRequestPageSize(value);
+                }}
+              />
+            </div>
           ) : null}
         </section>
       ) : (
@@ -663,96 +763,97 @@ export function TracePage() {
                 onChange={(event) => setSessionQuery(event.target.value)}
                 rightElement={<IconSearch size={16} />}
               />
-              <span>
-                {formatNumber(filteredSessionRows.length)} / {formatNumber(sessionRows.length)}
-              </span>
+              <span>{t('trace.session_count', { count: sessionTotal })}</span>
             </div>
           </div>
 
           {loading ? <div className={styles.loading}>{t('common.loading')}</div> : null}
-          {!loading && filteredSessionRows.length === 0 ? (
+          {!loading && sessions.length === 0 ? (
             <div className={styles.emptyTable}>
-              <EmptyState title={t('trace.empty')} description={t('trace.empty_description')} />
+              <EmptyState title={t('trace.empty')} description={t('trace.real_session_empty')} />
             </div>
           ) : null}
-          {!loading && filteredSessionRows.length > 0 ? (
-            <Table className={styles.sessionsTable}>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('trace.session_id')}</TableHead>
-                  <TableHead>{t('trace.last_activity')}</TableHead>
-                  <TableHead>{t('trace.model')}</TableHead>
-                  <TableHead>{t('trace.source')}</TableHead>
-                  <TableHead alignRight>{t('trace.requests')}</TableHead>
-                  <TableHead alignRight>{t('trace.total_tokens')}</TableHead>
-                  <TableHead alignRight>{t('trace.avg_latency')}</TableHead>
-                  <TableHead alignRight>{t('trace.avg_ttft')}</TableHead>
-                  <TableHead>{t('trace.status')}</TableHead>
-                  <TableHead alignRight>{t('trace.size')}</TableHead>
-                  <TableHead aria-label={t('trace.open_detail')} />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredSessionRows.map((row) => (
-                  <TableRow
-                    className={styles.logRow}
-                    key={row.session_id}
-                    selected={selectedID === row.session_id && detailMode === 'session'}
-                    onClick={() => void openSession(row.session_id)}
-                  >
-                    <TableCell>
-                      <button
-                        type="button"
-                        className={styles.sessionLink}
-                        title={row.session_id}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void openSession(row.session_id);
-                        }}
-                      >
-                        {row.session_id}
-                      </button>
-                    </TableCell>
-                    <TableCell className={styles.timeCell}>{formatDate(row.last_at)}</TableCell>
-                    <TableCell>
-                      <span className={styles.primaryCell} title={row.model || undefined}>
-                        {row.model || '-'}
-                      </span>
-                      {row.provider ? <small>{row.provider}</small> : null}
-                    </TableCell>
-                    <TableCell>
-                      <span className={styles.sourceCell}>{row.session_id_source || '-'}</span>
-                    </TableCell>
-                    <TableCell alignRight className={styles.numberCell}>
-                      {formatNumber(row.turn_count)}
-                    </TableCell>
-                    <TableCell alignRight className={styles.numberCell}>
-                      {row.indexedTurns > 0 ? formatNumber(row.totalTokens) : '-'}
-                    </TableCell>
-                    <TableCell alignRight className={styles.numberCell}>
-                      {formatMilliseconds(row.avgLatencyMs)}
-                    </TableCell>
-                    <TableCell alignRight className={styles.numberCell}>
-                      {formatMilliseconds(row.avgTtftMs)}
-                    </TableCell>
-                    <TableCell>
-                      <span
-                        className={`${styles.status} ${row.failed ? styles.statusFailed : row.incomplete ? styles.statusIncomplete : styles.statusComplete}`}
-                      >
-                        <i aria-hidden="true" />
-                        {statusLabel(row.failed, row.incomplete)}
-                      </span>
-                    </TableCell>
-                    <TableCell alignRight className={styles.numberCell}>
-                      {formatBytes(row.bytes)}
-                    </TableCell>
-                    <TableCell className={styles.openCell}>
-                      <IconEye size={16} />
-                    </TableCell>
+          {!loading && sessions.length > 0 ? (
+            <div className={styles.tableRegion}>
+              <Table className={styles.sessionsTable}>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('trace.session_id')}</TableHead>
+                    <TableHead>{t('trace.first_activity')}</TableHead>
+                    <TableHead>{t('trace.last_activity')}</TableHead>
+                    <TableHead>{t('trace.source')}</TableHead>
+                    <TableHead alignRight>{t('trace.requests')}</TableHead>
+                    <TableHead alignRight>{t('trace.events')}</TableHead>
+                    <TableHead alignRight>{t('trace.duration')}</TableHead>
+                    <TableHead>{t('trace.status')}</TableHead>
+                    <TableHead alignRight>{t('trace.size')}</TableHead>
+                    <TableHead aria-label={t('trace.open_detail')} />
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {sessions.map((row) => (
+                    <TableRow
+                      className={styles.logRow}
+                      key={row.session_id}
+                      selected={selectedID === row.session_id && detailMode === 'session'}
+                      onClick={() => void openSession(row.session_id)}
+                    >
+                      <TableCell>
+                        <button
+                          type="button"
+                          className={styles.sessionLink}
+                          title={row.session_id}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void openSession(row.session_id);
+                          }}
+                        >
+                          {row.session_id}
+                        </button>
+                      </TableCell>
+                      <TableCell className={styles.timeCell}>{formatDate(row.first_at)}</TableCell>
+                      <TableCell className={styles.timeCell}>{formatDate(row.last_at)}</TableCell>
+                      <TableCell>
+                        <span className={styles.sourceCell}>{row.session_id_source || '-'}</span>
+                      </TableCell>
+                      <TableCell alignRight className={styles.numberCell}>
+                        {formatNumber(row.turn_count)}
+                      </TableCell>
+                      <TableCell alignRight className={styles.numberCell}>
+                        {formatNumber(row.event_count)}
+                      </TableCell>
+                      <TableCell alignRight className={styles.numberCell}>
+                        {formatDuration(row.first_at, row.last_at)}
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className={`${styles.status} ${row.incomplete ? styles.statusIncomplete : styles.statusComplete}`}
+                        >
+                          <i aria-hidden="true" />
+                          {statusLabel(false, row.incomplete)}
+                        </span>
+                      </TableCell>
+                      <TableCell alignRight className={styles.numberCell}>
+                        {formatBytes(row.bytes)}
+                      </TableCell>
+                      <TableCell className={styles.openCell}>
+                        <IconEye size={16} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              <TracePagination
+                page={sessionPage}
+                pageSize={sessionPageSize}
+                total={sessionTotal}
+                onPageChange={setSessionPage}
+                onPageSizeChange={(value) => {
+                  setSessionPage(1);
+                  setSessionPageSize(value);
+                }}
+              />
+            </div>
           ) : null}
         </section>
       )}
@@ -775,7 +876,9 @@ export function TracePage() {
             ? `${formatDate(selectedRequest.started_at)} - ${formatDate(selectedRequest.last_at)}`
             : selected
               ? `${formatDate(selected.first_at)} - ${formatDate(selected.last_at)}`
-              : t('common.loading')
+              : basicRequestOnly
+                ? t('trace.basic_stats_only')
+                : t('common.loading')
         }
         footer={
           selected ? (
@@ -804,8 +907,10 @@ export function TracePage() {
           ) : null
         }
       >
-        {detailLoading || !selected ? (
+        {detailLoading ? (
           <div className={styles.detailLoading}>{t('common.loading')}</div>
+        ) : !selected && !basicRequestOnly ? (
+          <div className={styles.detailLoading}>{t('trace.detail_unavailable')}</div>
         ) : (
           <div className={styles.sheetBody}>
             {detailMode === 'request' && selectedRequest ? (
@@ -820,7 +925,9 @@ export function TracePage() {
                 </div>
                 <div>
                   <span>{t('trace.trace_id')}</span>
-                  <strong title={selectedRequest.trace_id}>{selectedRequest.trace_id || '-'}</strong>
+                  <strong title={selectedRequest.trace_id}>
+                    {selectedRequest.trace_id || '-'}
+                  </strong>
                 </div>
                 <div>
                   <span>{t('trace.provider')}</span>
@@ -857,20 +964,20 @@ export function TracePage() {
                   <strong>{formatMilliseconds(selectedRequest.ttft_ms)}</strong>
                 </div>
               </section>
-            ) : (
+            ) : selected ? (
               <section className={styles.sessionSummary} aria-label={t('trace.session_summary')}>
                 <div>
                   <span>{t('trace.status')}</span>
                   <strong
                     className={
-                      selectedRow?.failed
+                      sessionFailed
                         ? styles.failedText
                         : selected.incomplete
                           ? styles.warningText
                           : styles.successText
                     }
                   >
-                    {statusLabel(Boolean(selectedRow?.failed), selected.incomplete)}
+                    {statusLabel(sessionFailed, selected.incomplete)}
                   </strong>
                 </div>
                 <div>
@@ -890,7 +997,7 @@ export function TracePage() {
                   <strong>{formatBytes(selected.bytes)}</strong>
                 </div>
               </section>
-            )}
+            ) : null}
 
             <section className={styles.usageBand} aria-label={t('trace.token_breakdown')}>
               {[
@@ -907,52 +1014,66 @@ export function TracePage() {
               ))}
             </section>
 
-            <section className={styles.eventsSection}>
-              <div className={styles.eventsHeader}>
+            {basicRequestOnly ? (
+              <section className={styles.basicTraceNotice}>
+                <span className={styles.basicTraceIcon} aria-hidden="true">
+                  <IconScrollText size={18} />
+                </span>
                 <div>
-                  <h3>{t(detailMode === 'request' ? 'trace.request_trace' : 'trace.timeline')}</h3>
-                  <p>
-                    {formatNumber(filteredEvents.length)} / {formatNumber(requestEvents.length)}{' '}
-                    {t('trace.events')}
-                  </p>
+                  <h3>{t('trace.basic_stats_only')}</h3>
+                  <p>{t('trace.trace_not_migrated')}</p>
                 </div>
-                <div className={styles.eventSearch}>
-                  <Input
-                    aria-label={t('trace.filter_events')}
-                    placeholder={t('trace.event_search_placeholder')}
-                    value={eventQuery}
-                    onChange={(event) => setEventQuery(event.target.value)}
-                    rightElement={<IconSearch size={15} />}
-                  />
+              </section>
+            ) : selected ? (
+              <section className={styles.eventsSection}>
+                <div className={styles.eventsHeader}>
+                  <div>
+                    <h3>
+                      {t(detailMode === 'request' ? 'trace.request_trace' : 'trace.timeline')}
+                    </h3>
+                    <p>
+                      {formatNumber(filteredEvents.length)} / {formatNumber(requestEvents.length)}{' '}
+                      {t('trace.events')}
+                    </p>
+                  </div>
+                  <div className={styles.eventSearch}>
+                    <Input
+                      aria-label={t('trace.filter_events')}
+                      placeholder={t('trace.event_search_placeholder')}
+                      value={eventQuery}
+                      onChange={(event) => setEventQuery(event.target.value)}
+                      rightElement={<IconSearch size={15} />}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div className={styles.timeline}>
-                {filteredEvents.map((event) => (
-                  <article className={styles.event} key={event.event_id}>
-                    <div className={`${styles.marker} ${eventTone(event.event)}`} />
-                    <div className={styles.eventBody}>
-                      <div className={styles.eventHeader}>
-                        <div>
-                          <strong>{event.event}</strong>
-                          <span>{formatDate(event.timestamp)}</span>
+                <div className={styles.timeline}>
+                  {filteredEvents.map((event) => (
+                    <article className={styles.event} key={event.event_id}>
+                      <div className={`${styles.marker} ${eventTone(event.event)}`} />
+                      <div className={styles.eventBody}>
+                        <div className={styles.eventHeader}>
+                          <div>
+                            <strong>{event.event}</strong>
+                            <span>{formatDate(event.timestamp)}</span>
+                          </div>
+                          <span className={styles.sequence}>#{event.sequence}</span>
                         </div>
-                        <span className={styles.sequence}>#{event.sequence}</span>
+                        <details>
+                          <summary>
+                            <IconCode size={14} /> {t('trace.view_json')}
+                          </summary>
+                          <pre>{payloadText(event)}</pre>
+                        </details>
                       </div>
-                      <details>
-                        <summary>
-                          <IconCode size={14} /> {t('trace.view_json')}
-                        </summary>
-                        <pre>{payloadText(event)}</pre>
-                      </details>
-                    </div>
-                  </article>
-                ))}
-                {filteredEvents.length === 0 ? (
-                  <div className={styles.noEvents}>{t('trace.no_matching_events')}</div>
-                ) : null}
-              </div>
-            </section>
+                    </article>
+                  ))}
+                  {filteredEvents.length === 0 ? (
+                    <div className={styles.noEvents}>{t('trace.no_matching_events')}</div>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
           </div>
         )}
       </Sheet>

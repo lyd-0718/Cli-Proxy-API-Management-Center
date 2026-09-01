@@ -1,73 +1,7 @@
-import type { TraceOverview, TraceSession, TraceTimelineBucket, TraceTurn } from '@/services/api';
+import type { TraceOverview, TraceTimelineBucket, TraceTurn } from '@/services/api';
 
-export interface TraceSessionRow extends TraceSession {
-  model: string;
-  provider: string;
-  apiKey: string;
-  latestRequestId: string;
-  totalTokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  reasoningTokens: number;
-  cachedTokens: number;
-  avgLatencyMs: number;
-  avgTtftMs: number;
-  failed: boolean;
-  latestStatus: number;
-  indexedTurns: number;
-}
-
-export function buildSessionRows(
-  sessions: TraceSession[],
-  requests: TraceTurn[]
-): TraceSessionRow[] {
-  const requestsBySession = new Map<string, TraceTurn[]>();
-  requests.forEach((request) => {
-    const group = requestsBySession.get(request.session_id) ?? [];
-    group.push(request);
-    requestsBySession.set(request.session_id, group);
-  });
-
-  return sessions.map((session) => {
-    const turns = requestsBySession.get(session.session_id) ?? [];
-    const latest = turns.reduce<TraceTurn | undefined>((current, request) => {
-      if (!current) return request;
-      return new Date(request.last_at).getTime() > new Date(current.last_at).getTime()
-        ? request
-        : current;
-    }, undefined);
-    const measuredLatencies = turns
-      .map((request) => request.latency_ms)
-      .filter((latency) => latency > 0);
-
-    return {
-      ...session,
-      model: latest?.model ?? '',
-      provider: latest?.provider ?? '',
-      apiKey: latest?.api_key ?? '',
-      latestRequestId: latest?.request_id ?? '',
-      totalTokens: turns.reduce((total, request) => total + request.total_tokens, 0),
-      inputTokens: turns.reduce((total, request) => total + request.input_tokens, 0),
-      outputTokens: turns.reduce((total, request) => total + request.output_tokens, 0),
-      reasoningTokens: turns.reduce((total, request) => total + request.reasoning_tokens, 0),
-      cachedTokens: turns.reduce((total, request) => total + request.cached_tokens, 0),
-      avgLatencyMs:
-        measuredLatencies.length > 0
-          ? measuredLatencies.reduce((total, latency) => total + latency, 0) /
-            measuredLatencies.length
-          : 0,
-      avgTtftMs: (() => {
-        const values = turns.map((request) => request.ttft_ms).filter((value) => value > 0);
-        return values.length > 0
-          ? values.reduce((total, value) => total + value, 0) / values.length
-          : 0;
-      })(),
-      failed: turns.some((request) => request.failed),
-      latestStatus: latest?.status ?? 0,
-      indexedTurns: turns.length,
-    };
-  });
-}
+export const hasRequestTrace = (request: TraceTurn): boolean =>
+  request.trace_available !== false && request.session_id_source !== 'legacy-keeper';
 
 export function percent(part: number, total: number): number {
   if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return 0;

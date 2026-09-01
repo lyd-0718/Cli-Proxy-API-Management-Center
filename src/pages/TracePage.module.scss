@@ -6,7 +6,8 @@
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .heading {
@@ -19,7 +20,8 @@
 .heading h1 {
   margin: 0;
   color: var(--text-primary);
-  font-size: 25px;
+  font-size: 27px;
+  font-weight: 680;
   line-height: 1.2;
   letter-spacing: 0;
   text-wrap: balance;
@@ -71,24 +73,24 @@
 }
 
 .viewTabs {
-  display: inline-flex;
-  align-self: flex-start;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-md;
-  background: var(--bg-primary);
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-self: stretch;
+  gap: 20px;
+  border-bottom: 1px solid var(--border-color);
 }
 
 .viewTabs button {
-  min-height: 38px;
+  position: relative;
+  min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 0 13px;
+  padding: 0 2px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
   color: var(--text-secondary);
   font-size: 13px;
@@ -111,8 +113,19 @@
 }
 
 .viewTabs .activeTab {
+  background: transparent;
+  color: var(--text-primary);
+}
+
+.viewTabs .activeTab::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
   background: var(--text-primary);
-  color: var(--bg-secondary);
 }
 
 .viewTabs b {
@@ -141,7 +154,8 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   border: 1px solid var(--border-color);
   border-radius: $radius-md;
-  background: var(--bg-primary);
+  background: var(--floating-surface);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -169,7 +183,7 @@
   min-width: 0;
   color: var(--text-primary);
   font-family: $font-mono;
-  font-size: clamp(17px, 1.7vw, 22px);
+  font-size: 20px;
   font-weight: 650;
   line-height: 1.15;
   letter-spacing: 0;
@@ -182,7 +196,8 @@
   padding: 18px;
   border: 1px solid var(--border-color);
   border-radius: $radius-md;
-  background: var(--bg-primary);
+  background: var(--floating-surface);
+  box-shadow: var(--shadow);
 }
 
 .panelHeader,
@@ -418,14 +433,30 @@
 .logs {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  background: var(--floating-surface);
+  box-shadow: var(--shadow);
 }
 
 .logsToolbar {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
+  min-height: 68px;
   gap: 20px;
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.resultCount {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .logSearch {
@@ -448,41 +479,80 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tableRegion {
+  min-width: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  background: var(--floating-surface);
+}
+
+.tableRegion > div:first-child {
+  border: 0;
+  border-radius: 0;
+  background: var(--floating-surface);
+}
+
+.tableRegion > div:first-child > div {
+  height: clamp(320px, calc(100vh - 470px), 640px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.tableRegion thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.tableRegion thead th {
+  height: 38px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
 .requestsTable,
 .sessionsTable {
   table-layout: fixed;
 }
 
 .requestsTable {
-  min-width: 1220px;
+  min-width: 1100px;
 }
 
 .requestsTable th:nth-child(1) {
-  width: 180px;
+  width: 170px;
 }
 .requestsTable th:nth-child(2) {
-  width: 140px;
+  width: 130px;
 }
 .requestsTable th:nth-child(3) {
-  width: 115px;
+  width: 100px;
 }
 .requestsTable th:nth-child(4) {
-  width: 90px;
+  width: 80px;
 }
 .requestsTable th:nth-child(5),
 .requestsTable th:nth-child(6) {
-  width: 76px;
+  width: 68px;
 }
 .requestsTable th:nth-child(7),
 .requestsTable th:nth-child(8) {
-  width: 112px;
+  width: 100px;
 }
-.requestsTable th:nth-child(9),
+.requestsTable th:nth-child(9) {
+  width: 130px;
+}
 .requestsTable th:nth-child(10) {
-  width: 145px;
+  width: 110px;
 }
 .requestsTable th:nth-child(11) {
-  width: 44px;
+  width: 40px;
 }
 
 .sessionsTable {
@@ -522,8 +592,9 @@
 }
 
 .logRow td {
-  padding-top: 10px !important;
-  padding-bottom: 10px !important;
+  height: 52px;
+  padding-top: 7px !important;
+  padding-bottom: 7px !important;
   vertical-align: middle !important;
 }
 
@@ -555,7 +626,7 @@
 .sessionLink {
   display: block;
   width: 100%;
-  min-height: 32px;
+  min-height: 40px;
   overflow: hidden;
   padding: 0;
   border: 0;
@@ -564,11 +635,16 @@
   font-family: $font-mono;
   font-size: 11px;
   font-weight: 650;
-  line-height: 32px;
+  line-height: 1.35;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.sessionLink > span,
+.sessionLink > small {
+  line-height: 1.35;
 }
 
 .sessionLink:focus-visible {
@@ -607,12 +683,19 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
-  padding: 0 8px;
-  border-radius: $radius-full;
+  min-height: 22px;
+  padding: 0 7px;
+  border-radius: $radius-sm;
   font-size: 10px;
   font-weight: 650;
   white-space: nowrap;
+}
+
+.requestsTable td .historyOnly {
+  margin-top: 4px;
+  color: var(--amber-text);
+  font-size: 9px;
+  font-weight: 650;
 }
 
 .status i {
@@ -642,18 +725,12 @@
   text-align: center;
 }
 
-.logRow:hover .openCell {
-  color: var(--text-primary);
-}
-
 .loading,
 .emptyTable {
-  min-height: 280px;
+  min-height: 420px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-md;
-  background: var(--bg-primary);
+  background: var(--floating-surface);
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -679,6 +756,43 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+
+.basicTraceNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--amber-30);
+  border-radius: $radius-md;
+  background: var(--amber-10);
+}
+
+.basicTraceIcon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--amber-color) 16%, transparent);
+  color: var(--amber-text);
+}
+
+.basicTraceNotice h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.basicTraceNotice p {
+  max-width: 64ch;
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+  text-wrap: pretty;
 }
 
 .requestSummary,
@@ -898,6 +1012,10 @@
     background: var(--bg-tertiary);
     color: var(--text-primary);
   }
+
+  .logRow:hover .openCell {
+    color: var(--text-primary);
+  }
 }
 
 @media (max-width: 1080px) {
@@ -945,12 +1063,13 @@
 
   .viewTabs {
     width: 100%;
+    gap: 8px;
   }
 
   .viewTabs button {
     min-width: 0;
     flex: 1;
-    padding-inline: 8px;
+    padding-inline: 4px;
   }
 
   .viewTabs button span {
@@ -1016,6 +1135,7 @@
     align-items: stretch;
     flex-direction: column;
     gap: 12px;
+    padding: 12px;
   }
 
   .logSearch {
@@ -1026,6 +1146,10 @@
     width: auto;
     min-width: 0;
     flex: 1;
+  }
+
+  .resultCount {
+    align-self: flex-start;
   }
 
   .requestSummary,

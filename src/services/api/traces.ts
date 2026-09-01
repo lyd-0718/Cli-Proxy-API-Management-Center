@@ -52,6 +52,7 @@ export interface TraceTurn {
   ttft_ms: number;
   failed: boolean;
   incomplete: boolean;
+  trace_available?: boolean;
 }
 
 export interface TraceBreakdown {
@@ -92,16 +93,19 @@ export interface TraceOverview {
   models: TraceBreakdown[];
   api_keys: TraceBreakdown[];
   sources: TraceBreakdown[];
+  providers?: TraceBreakdown[];
   timeline: TraceTimelineBucket[];
 }
 
 export interface TraceRequestsResponse {
   requests: TraceTurn[];
+  total?: number;
   enabled: boolean;
 }
 
 export interface TraceSessionsResponse {
   sessions: TraceSession[];
+  total?: number;
   enabled: boolean;
 }
 
@@ -118,8 +122,7 @@ export const tracesApi = {
     apiClient.get<TraceSessionDetail>(`/traces/sessions/${encode(sessionID)}`),
   download: (sessionID: string) =>
     apiClient.getRaw(`/traces/sessions/${encode(sessionID)}/export`, { responseType: 'blob' }),
-  remove: (sessionID: string) =>
-    apiClient.delete<void>(`/traces/sessions/${encode(sessionID)}`),
+  remove: (sessionID: string) => apiClient.delete<void>(`/traces/sessions/${encode(sessionID)}`),
   settings: () => apiClient.get<Record<string, unknown>>('/trace-settings'),
 };
 
@@ -128,6 +131,8 @@ export interface TraceQuery {
   to?: string;
   q?: string;
   model?: string;
+  provider?: string;
   api_key?: string;
   source?: string;
+  outcome?: 'complete' | 'failed' | 'incomplete' | '';
 }
