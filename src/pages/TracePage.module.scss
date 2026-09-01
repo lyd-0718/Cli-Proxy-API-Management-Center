@@ -81,7 +81,7 @@
   border-bottom: 1px solid var(--border-color);
 }
 
-.viewTabs button {
+.viewTabs a {
   position: relative;
   min-height: 44px;
   display: inline-flex;
@@ -95,6 +95,8 @@
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
+  text-decoration: none;
+  touch-action: manipulation;
   cursor: pointer;
   transition:
     background-color $transition-fast,
@@ -102,11 +104,11 @@
     transform var(--dur-press) var(--ease-out-strong);
 }
 
-.viewTabs button:active {
+.viewTabs a:active {
   transform: scale(0.97);
 }
 
-.viewTabs button:focus-visible,
+.viewTabs a:focus-visible,
 .breakdownTabs button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
@@ -149,46 +151,10 @@
   gap: 16px;
 }
 
-.metricStrip {
+.metricGrid {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  border: 1px solid var(--border-color);
-  border-radius: $radius-md;
-  background: var(--floating-surface);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-}
-
-.metric {
-  min-width: 0;
-  min-height: 84px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 7px;
-  padding: 14px 16px;
-}
-
-.metric + .metric {
-  border-left: 1px solid var(--border-color);
-}
-
-.metric span {
-  color: var(--text-tertiary);
-  font-size: 11px;
-  white-space: nowrap;
-}
-
-.metric strong {
-  min-width: 0;
-  color: var(--text-primary);
-  font-family: $font-mono;
-  font-size: 20px;
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .panel {
@@ -1007,7 +973,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .viewTabs button:hover:not(.activeTab),
+  .viewTabs a:hover:not(.activeTab),
   .breakdownTabs button:hover:not(.activeBreakdown) {
     background: var(--bg-tertiary);
     color: var(--text-primary);
@@ -1019,16 +985,8 @@
 }
 
 @media (max-width: 1080px) {
-  .metricStrip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .metric:nth-child(4) {
-    border-left: 0;
-  }
-
-  .metric:nth-child(n + 4) {
-    border-top: 1px solid var(--border-color);
+  .metricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .insightGrid {
@@ -1066,38 +1024,20 @@
     gap: 8px;
   }
 
-  .viewTabs button {
+  .viewTabs a {
     min-width: 0;
     flex: 1;
     padding-inline: 4px;
   }
 
-  .viewTabs button span {
+  .viewTabs a span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .metricStrip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .metric {
-    min-height: 76px;
-    padding: 12px;
-  }
-
-  .metric:nth-child(3),
-  .metric:nth-child(5) {
-    border-left: 0;
-  }
-
-  .metric:nth-child(4) {
-    border-left: 1px solid var(--border-color);
-  }
-
-  .metric:nth-child(n + 3) {
-    border-top: 1px solid var(--border-color);
+  .metricGrid {
+    gap: 10px;
   }
 
   .panel {
@@ -1187,7 +1127,7 @@
 }
 
 @media (max-width: 380px) {
-  .viewTabs button {
+  .viewTabs a {
     font-size: 12px;
   }
 
@@ -1201,12 +1141,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .viewTabs button,
+  .viewTabs a,
   .breakdownTabs button {
     transition: none;
   }
 
-  .viewTabs button:active,
+  .viewTabs a:active,
   .breakdownTabs button:active {
     transform: none;
   }

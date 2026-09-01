@@ -653,7 +653,7 @@ export function MainLayout() {
           icon: sidebarIcons.logs,
         },
         {
-          path: '/traces',
+          path: '/traces/monitor',
           labelKey: 'nav.traces',
           metaKey: 'nav_meta.traces',
           icon: sidebarIcons.traces,

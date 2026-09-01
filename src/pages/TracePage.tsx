@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { TraceMetricCard } from '@/features/traces/components/TraceMetricCard';
+import { TracePanelHeading } from '@/features/traces/components/TracePanelHeading';
 import { TracePagination } from '@/features/traces/components/TracePagination';
 import { TraceRequestFilters } from '@/features/traces/components/TraceRequestFilters';
 import { TraceTrendChart } from '@/features/traces/components/TraceTrendChart';
@@ -18,13 +21,20 @@ import {
   TableRow,
 } from '@/components/ui/Table';
 import {
+  IconAlertTriangle,
+  IconBot,
   IconCode,
   IconDownload,
   IconEye,
+  IconKey,
+  IconModelCluster,
+  IconNetwork,
   IconRefreshCw,
+  IconSatellite,
   IconScrollText,
   IconSearch,
   IconSidebarDashboard,
+  IconTimer,
   IconTrash2,
 } from '@/components/ui/icons';
 import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
@@ -183,9 +193,15 @@ function BreakdownRanking({ items }: { items: TraceBreakdown[] }) {
 
 export function TracePage() {
   const { t } = useTranslation();
+  const location = useLocation();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const { showNotification, showConfirmation } = useNotificationStore();
-  const [activeView, setActiveView] = useState<TraceView>('requests');
+  const activeView = useMemo<TraceView>(() => {
+    const path = location.pathname.replace(/\/+$/, '');
+    if (path.endsWith('/requests')) return 'requests';
+    if (path.endsWith('/sessions')) return 'sessions';
+    return 'monitor';
+  }, [location.pathname]);
   const [breakdownView, setBreakdownView] = useState<BreakdownView>('models');
   const [sessions, setSessions] = useState<TraceSession[]>([]);
   const [requests, setRequests] = useState<TraceTurn[]>([]);
@@ -249,38 +265,54 @@ export function TracePage() {
     setLoading(true);
     setError('');
     try {
-      const [sessionResponse, overviewResponse, requestResponse] = await Promise.all([
-        tracesApi.list({
-          limit: sessionPageSize,
-          offset: (sessionPage - 1) * sessionPageSize,
-          q: sessionSearch || undefined,
-          ...rangeParams,
-        }),
+      const requestPromise =
+        activeView === 'requests'
+          ? tracesApi.requests({
+              ...rangeParams,
+              limit: requestPageSize,
+              offset: (requestPage - 1) * requestPageSize,
+              q: requestSearch || undefined,
+              model: requestModel || undefined,
+              provider: requestProvider || undefined,
+              source: requestSource || undefined,
+              outcome: (requestOutcome || undefined) as
+                | 'complete'
+                | 'failed'
+                | 'incomplete'
+                | undefined,
+            })
+          : Promise.resolve(null);
+      const sessionPromise =
+        activeView === 'sessions'
+          ? tracesApi.list({
+              limit: sessionPageSize,
+              offset: (sessionPage - 1) * sessionPageSize,
+              q: sessionSearch || undefined,
+              ...rangeParams,
+            })
+          : Promise.resolve(null);
+      const [overviewResponse, requestResponse, sessionResponse] = await Promise.all([
         tracesApi.overview(rangeParams),
-        tracesApi.requests({
-          ...rangeParams,
-          limit: requestPageSize,
-          offset: (requestPage - 1) * requestPageSize,
-          q: requestSearch || undefined,
-          model: requestModel || undefined,
-          provider: requestProvider || undefined,
-          source: requestSource || undefined,
-          outcome: (requestOutcome || undefined) as
-            'complete' | 'failed' | 'incomplete' | undefined,
-        }),
+        requestPromise,
+        sessionPromise,
       ]);
-      setSessions(sessionResponse.sessions ?? []);
-      setSessionTotal(sessionResponse.total ?? 0);
-      setEnabled(sessionResponse.enabled !== false);
+      setEnabled(overviewResponse.enabled !== false);
       setOverview(overviewResponse);
-      setRequests(requestResponse.requests ?? []);
-      setRequestTotal(requestResponse.total ?? 0);
+      setRequestTotal(requestResponse?.total ?? overviewResponse.turns ?? 0);
+      setSessionTotal(sessionResponse?.total ?? overviewResponse.sessions ?? 0);
+      if (requestResponse) {
+        setRequests(requestResponse.requests ?? []);
+      }
+      if (sessionResponse) {
+        setSessions(sessionResponse.sessions ?? []);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, [
+    activeView,
     connectionStatus,
     rangeParams,
     requestModel,
@@ -299,6 +331,12 @@ export function TracePage() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  useEffect(() => {
+    setSelectedID(null);
+    setSelected(null);
+    setSelectedRequest(null);
+  }, [activeView]);
 
   const openSession = useCallback(
     async (sessionID: string) => {
@@ -446,8 +484,20 @@ export function TracePage() {
       <header className={styles.heading}>
         <div>
           <p className={styles.eyebrow}>{t('trace.eyebrow')}</p>
-          <h1>{t('trace.title')}</h1>
-          <p className={styles.subtitle}>{t('trace.subtitle')}</p>
+          <h1>
+            {activeView === 'monitor'
+              ? t('trace.monitor_center')
+              : activeView === 'requests'
+                ? t('trace.request_logs')
+                : t('trace.session_trace')}
+          </h1>
+          <p className={styles.subtitle}>
+            {activeView === 'monitor'
+              ? t('trace.trend_hint')
+              : activeView === 'requests'
+                ? t('trace.request_logs_detail_hint')
+                : t('trace.session_trace_hint')}
+          </p>
         </div>
         <div className={styles.headerActions}>
           <Select
@@ -475,67 +525,87 @@ export function TracePage() {
       {!enabled ? <div className={styles.notice}>{t('trace.disabled')}</div> : null}
       {error ? <div className={styles.errorBanner}>{error}</div> : null}
 
-      <div className={styles.viewTabs} role="tablist" aria-label={t('trace.title')}>
-        <button
-          type="button"
+      <nav className={styles.viewTabs} aria-label={t('trace.title')}>
+        <Link
+          to="/traces/monitor"
           role="tab"
           className={activeView === 'monitor' ? styles.activeTab : ''}
           aria-selected={activeView === 'monitor'}
-          onClick={() => setActiveView('monitor')}
         >
-          <IconSidebarDashboard size={16} />
+          <IconSidebarDashboard size={17} />
           <span>{t('trace.monitor_center')}</span>
-        </button>
-        <button
-          type="button"
+        </Link>
+        <Link
+          to="/traces/requests"
           role="tab"
           className={activeView === 'requests' ? styles.activeTab : ''}
           aria-selected={activeView === 'requests'}
-          onClick={() => setActiveView('requests')}
         >
-          <IconScrollText size={16} />
+          <IconScrollText size={17} />
           <span>{t('trace.request_logs')}</span>
           <b>{formatNumber(requestTotal || overview?.turns || 0)}</b>
-        </button>
-        <button
-          type="button"
+        </Link>
+        <Link
+          to="/traces/sessions"
           role="tab"
           className={activeView === 'sessions' ? styles.activeTab : ''}
           aria-selected={activeView === 'sessions'}
-          onClick={() => setActiveView('sessions')}
         >
-          <IconCode size={16} />
+          <IconCode size={17} />
           <span>{t('trace.session_trace')}</span>
           <b>{formatNumber(sessionTotal || overview?.sessions || 0)}</b>
-        </button>
-      </div>
+        </Link>
+      </nav>
 
       {activeView === 'monitor' ? (
         <section className={styles.monitor} aria-busy={loading}>
-          <section className={styles.metricStrip} aria-label={t('trace.monitor_center')}>
-            {[
-              [t('trace.requests'), formatNumber(overview?.turns ?? 0)],
-              [t('trace.total_tokens'), formatNumber(overview?.total_tokens ?? 0)],
-              [t('trace.error_rate'), formatPercent(health.errorRate)],
-              [t('trace.avg_latency'), formatMilliseconds(overview?.avg_latency_ms ?? 0)],
-              [t('trace.avg_ttft'), formatMilliseconds(overview?.avg_ttft_ms ?? 0)],
-              [t('trace.cached_share'), formatPercent(health.cachedShare)],
-            ].map(([label, value]) => (
-              <div className={styles.metric} key={label}>
-                <span>{label}</span>
-                <strong>{value}</strong>
-              </div>
-            ))}
+          <section className={styles.metricGrid} aria-label={t('trace.monitor_center')}>
+            <TraceMetricCard
+              label={t('trace.requests')}
+              value={formatNumber(overview?.turns ?? 0)}
+              icon={<IconScrollText />}
+              tone="blue"
+            />
+            <TraceMetricCard
+              label={t('trace.total_tokens')}
+              value={formatNumber(overview?.total_tokens ?? 0)}
+              icon={<IconBot />}
+              tone="violet"
+            />
+            <TraceMetricCard
+              label={t('trace.error_rate')}
+              value={formatPercent(health.errorRate)}
+              icon={<IconAlertTriangle />}
+              tone="amber"
+            />
+            <TraceMetricCard
+              label={t('trace.avg_latency')}
+              value={formatMilliseconds(overview?.avg_latency_ms ?? 0)}
+              icon={<IconTimer />}
+              tone="cyan"
+            />
+            <TraceMetricCard
+              label={t('trace.avg_ttft')}
+              value={formatMilliseconds(overview?.avg_ttft_ms ?? 0)}
+              icon={<IconSatellite />}
+              tone="green"
+            />
+            <TraceMetricCard
+              label={t('trace.cached_share')}
+              value={formatPercent(health.cachedShare)}
+              icon={<IconNetwork />}
+              tone="slate"
+            />
           </section>
 
           <section className={styles.panel}>
-            <div className={styles.panelHeader}>
-              <div>
-                <h2>{t('trace.activity_trend')}</h2>
-                <p>{t('trace.trend_hint')}</p>
-              </div>
-              <span className={styles.panelMeta}>{t(`trace.range_${range}`)}</span>
-            </div>
+            <TracePanelHeading
+              icon={<IconSidebarDashboard />}
+              title={t('trace.activity_trend')}
+              description={t('trace.trend_hint')}
+              meta={t(`trace.range_${range}`)}
+              tone="blue"
+            />
             <TraceTrendChart
               timeline={overview?.timeline ?? []}
               emptyLabel={t('trace.no_requests')}
@@ -547,39 +617,40 @@ export function TracePage() {
 
           <div className={styles.insightGrid}>
             <section className={styles.panel}>
-              <div className={styles.panelHeader}>
-                <div>
-                  <h2>{t('trace.token_breakdown')}</h2>
-                  <p>{t('trace.token_breakdown_hint')}</p>
-                </div>
-                <strong className={styles.panelTotal}>
-                  {formatNumber(overview?.total_tokens ?? 0)}
-                </strong>
-              </div>
+              <TracePanelHeading
+                icon={<IconModelCluster />}
+                title={t('trace.token_breakdown')}
+                description={t('trace.token_breakdown_hint')}
+                meta={formatNumber(overview?.total_tokens ?? 0)}
+                tone="violet"
+              />
               <TokenBreakdown overview={overview} />
             </section>
 
             <section className={styles.panel}>
-              <div className={styles.rankingHeader}>
-                <div>
-                  <h2>{t('trace.rankings')}</h2>
-                  <p>{t('trace.rankings_hint')}</p>
-                </div>
-                <div className={styles.breakdownTabs} aria-label={t('trace.rankings')}>
-                  {(['models', 'providers', 'api_keys', 'sources'] as BreakdownView[]).map(
-                    (view) => (
-                      <button
-                        type="button"
-                        key={view}
-                        className={breakdownView === view ? styles.activeBreakdown : ''}
-                        onClick={() => setBreakdownView(view)}
-                      >
-                        {t(`trace.${view}`)}
-                      </button>
-                    )
-                  )}
-                </div>
-              </div>
+              <TracePanelHeading
+                icon={<IconKey />}
+                title={t('trace.rankings')}
+                description={t('trace.rankings_hint')}
+                tone="green"
+                meta={
+                  <div className={styles.breakdownTabs} aria-label={t('trace.rankings')}>
+                    {(['models', 'providers', 'api_keys', 'sources'] as BreakdownView[]).map(
+                      (view) => (
+                        <button
+                          type="button"
+                          key={view}
+                          className={breakdownView === view ? styles.activeBreakdown : ''}
+                          onClick={() => setBreakdownView(view)}
+                        >
+                          {t(`trace.${view}`)}
+                        </button>
+                      )
+                    )}
+                  </div>
+                }
+                metaVariant="flush"
+              />
               <BreakdownRanking items={rankingItems} />
             </section>
           </div>
