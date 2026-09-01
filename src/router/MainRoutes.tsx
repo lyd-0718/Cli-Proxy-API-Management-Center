@@ -44,9 +44,9 @@ const createMainRoutes = (supportsPlugin: boolean) => [
   { path: '/config', element: <ConfigPage /> },
   { path: '/logs', element: <LogsPage /> },
   { path: '/traces', element: <Navigate to="/traces/monitor" replace /> },
-  { path: '/traces/monitor', element: <TracePage /> },
-  { path: '/traces/requests', element: <TracePage /> },
-  { path: '/traces/sessions', element: <TracePage /> },
+  { path: '/traces/monitor', element: <TracePage view="monitor" /> },
+  { path: '/traces/requests', element: <TracePage view="requests" /> },
+  { path: '/traces/sessions', element: <TracePage view="sessions" /> },
   { path: '/system', element: <SystemPage /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ];

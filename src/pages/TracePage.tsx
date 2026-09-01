@@ -191,17 +191,22 @@ function BreakdownRanking({ items }: { items: TraceBreakdown[] }) {
   );
 }
 
-export function TracePage() {
+interface TracePageProps {
+  view?: TraceView;
+}
+
+export function TracePage({ view }: TracePageProps = {}) {
   const { t } = useTranslation();
   const location = useLocation();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const { showNotification, showConfirmation } = useNotificationStore();
-  const activeView = useMemo<TraceView>(() => {
+  const locationView = useMemo<TraceView>(() => {
     const path = location.pathname.replace(/\/+$/, '');
     if (path.endsWith('/requests')) return 'requests';
     if (path.endsWith('/sessions')) return 'sessions';
     return 'monitor';
   }, [location.pathname]);
+  const activeView = view ?? locationView;
   const [breakdownView, setBreakdownView] = useState<BreakdownView>('models');
   const [sessions, setSessions] = useState<TraceSession[]>([]);
   const [requests, setRequests] = useState<TraceTurn[]>([]);
